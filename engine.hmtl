@@ -1,0 +1,110 @@
+/* ==========================================
+   AK-RAPPER48 STUDIO
+   ENGINE REGISTRY v1.0
+   Founder & CEO: Rehman Ali
+   AJK, Pakistan | Online Studio
+========================================== */
+
+(function () {
+  "use strict";
+
+  const registry = {
+    studio: "AK-RAPPER48 STUDIO",
+    version: "1.0.0",
+    mainEngine: "1.0",
+    maxEngines: 50,
+
+    engines: [
+      {
+        id: "security",
+        name: "Security Engine",
+        version: "1.0.0",
+        file: "engines/security.engine.js",
+        enabled: true,
+        autoStart: false,
+        description: "Engine registration and safety checks"
+      },
+      {
+        id: "performance",
+        name: "Performance Engine",
+        version: "1.0.0",
+        file: "engines/performance.engine.js",
+        enabled: true,
+        autoStart: false,
+        description: "Performance monitoring and optimization"
+      },
+      {
+        id: "module-manager",
+        name: "Module Manager",
+        version: "1.0.0",
+        file: "engines/module-manager.engine.js",
+        enabled: true,
+        autoStart: false,
+        description: "Manage attached engines and modules"
+      },
+      {
+        id: "settings",
+        name: "Settings Engine",
+        version: "1.0.0",
+        file: "engines/settings.engine.js",
+        enabled: true,
+        autoStart: false,
+        description: "Manage studio engine settings"
+      },
+      {
+        id: "backup",
+        name: "Backup Engine",
+        version: "1.0.0",
+        file: "engines/backup.engine.js",
+        enabled: true,
+        autoStart: false,
+        description: "Backup and restore supported settings"
+      }
+    ]
+  };
+
+  // Duplicate ID protection
+  const ids = registry.engines.map(engine => engine.id);
+
+  if (new Set(ids).size !== ids.length) {
+    console.error("[AK48] Duplicate engine IDs found.");
+    return;
+  }
+
+  // Maximum capacity validation
+  if (registry.engines.length > registry.maxEngines) {
+    console.error("[AK48] Engine capacity exceeded.");
+    return;
+  }
+
+  // Validate engine entries
+  for (const engine of registry.engines) {
+    if (
+      !engine.id ||
+      !engine.name ||
+      !engine.version ||
+      !engine.file
+    ) {
+      console.error("[AK48] Invalid engine entry:", engine);
+      return;
+    }
+  }
+
+  // Publish registry for Main Engine
+  window.AK48_ENGINE_REGISTRY = registry.engines;
+
+  window.AK48_ENGINE_REGISTRY_INFO = {
+    studio: registry.studio,
+    version: registry.version,
+    mainEngine: registry.mainEngine,
+    maxEngines: registry.maxEngines,
+    totalEngines: registry.engines.length
+  };
+
+  console.log(
+    "[AK48] Engine Registry Loaded:",
+    registry.engines.length,
+    "engines registered."
+  );
+
+})();
