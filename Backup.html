@@ -1,0 +1,332 @@
+/* ==========================================
+   AK-RAPPER48 STUDIO
+   BACKUP ENGINE v1.0
+   Founder & CEO: Rehman Ali
+   AJK, Pakistan | Online Studio
+========================================== */
+
+(function () {
+  "use strict";
+
+  const ENGINE_ID = "backup";
+  const ENGINE_VERSION = "1.0.0";
+
+  const STORAGE_KEY = "AK48_BACKUP_DATA_V1";
+  const MAX_BACKUPS = 20;
+
+  let active = false;
+  let main = null;
+
+  let backups = [];
+
+  function log(message, type = "INFO") {
+    const output = `[AK48 BACKUP] ${message}`;
+
+    if (main && typeof main.log === "function") {
+      main.log(output, type);
+    } else {
+      console.log(output);
+    }
+  }
+
+  function loadHistory() {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+
+      if (!stored) {
+        backups = [];
+        return true;
+      }
+
+      const parsed = JSON.parse(stored);
+
+      if (!Array.isArray(parsed)) {
+        throw new Error("Invalid backup history");
+      }
+
+      backups = parsed.slice(-MAX_BACKUPS);
+
+      return true;
+    } catch (error) {
+      log("History load failed: " + error.message, "ERROR");
+      backups = [];
+      return false;
+    }
+  }
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(backups)
+      );
+
+      return true;
+    } catch (error) {
+      log("History save failed: " + error.message, "ERROR");
+      return false;
+    }
+  }
+
+  function createBackup(data, label = "Manual Backup") {
+    if (!active) {
+      log("Backup Engine is not active.", "WARNING");
+      return false;
+    }
+
+    if (
+      data === undefined ||
+      data === null ||
+      typeof data !== "object"
+    ) {
+      log("Invalid backup data.", "ERROR");
+      return false;
+    }
+
+    try {
+      const serialized = JSON.stringify(data);
+
+      if (typeof serialized !== "string") {
+        throw new Error("Data could not be serialized");
+      }
+
+      const backup = {
+        id: "AK48-" + Date.now() + "-" +
+          Math.random().toString(36).slice(2, 7),
+
+        label: String(label).slice(0, 80),
+
+        createdAt: new Date().toISOString(),
+
+        version: ENGINE_VERSION,
+
+        data: JSON.parse(serialized)
+      };
+
+      backups.push(backup);
+
+      if (backups.length > MAX_BACKUPS) {
+        backups.shift();
+      }
+
+      if (!saveHistory()) {
+        backups.pop();
+        return false;
+      }
+
+      log("Backup created: " + backup.id);
+
+      return backup.id;
+    } catch (error) {
+      log("Backup creation failed: " + error.message, "ERROR");
+      return false;
+    }
+  }
+
+  function getBackups() {
+    return backups.map(backup => ({
+      id: backup.id,
+      label: backup.label,
+      createdAt: backup.createdAt,
+      version: backup.version
+    }));
+  }
+
+  function getBackup(id) {
+    const backup = backups.find(item => item.id === id);
+
+    if (!backup) return null;
+
+    return JSON.parse(JSON.stringify(backup));
+  }
+
+  function restoreBackup(id, callback) {
+    if (!active) return false;
+
+    const backup = backups.find(item => item.id === id);
+
+    if (!backup) {
+      log("Backup not found: " + id, "WARNING");
+      return false;
+    }
+
+    if (typeof callback !== "function") {
+      log("A restore callback is required.", "WARNING");
+      return false;
+    }
+
+    try {
+      const data = JSON.parse(JSON.stringify(backup.data));
+
+      const result = callback(data);
+
+      if (result === false) {
+        log("Restore was rejected.", "WARNING");
+        return false;
+      }
+
+      log("Backup restored: " + id);
+
+      return true;
+    } catch (error) {
+      log("Restore failed: " + error.message, "ERROR");
+      return false;
+    }
+  }
+
+  function deleteBackup(id) {
+    const index = backups.findIndex(item => item.id === id);
+
+    if (index === -1) return false;
+
+    const removed = backups.splice(index, 1)[0];
+
+    if (!saveHistory()) {
+      backups.splice(index, 0, removed);
+      return false;
+    }
+
+    log("Backup deleted: " + id);
+
+    return true;
+  }
+
+  function exportBackup(id) {
+    const backup = backups.find(item => item.id === id);
+
+    if (!backup) return null;
+
+    return JSON.stringify(backup, null, 2);
+  }
+
+  function importBackup(json) {
+    if (!active) return false;
+
+    try {
+      const parsed = JSON.parse(json);
+
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        !parsed.id ||
+        !parsed.createdAt ||
+        !parsed.data ||
+        typeof parsed.data !== "object"
+      ) {
+        throw new Error("Invalid backup format");
+      }
+
+      if (backups.some(item => item.id === parsed.id)) {
+        throw new Error("Backup already exists");
+      }
+
+      const copy = JSON.parse(JSON.stringify(parsed));
+
+      backups.push(copy);
+
+      if (backups.length > MAX_BACKUPS) {
+        backups.shift();
+      }
+
+      if (!saveHistory()) {
+        backups.pop();
+        return false;
+      }
+
+      log("Backup imported: " + copy.id);
+
+      return copy.id;
+    } catch (error) {
+      log("Import failed: " + error.message, "ERROR");
+      return false;
+    }
+  }
+
+  function clearBackups() {
+    const previous = backups;
+
+    backups = [];
+
+    if (!saveHistory()) {
+      backups = previous;
+      return false;
+    }
+
+    log("All backup history cleared.", "WARNING");
+
+    return true;
+  }
+
+  function getStatus() {
+    return {
+      id: ENGINE_ID,
+      version: ENGINE_VERSION,
+      active,
+      totalBackups: backups.length,
+      maximumBackups: MAX_BACKUPS
+    };
+  }
+
+  function start() {
+    if (active) return true;
+
+    main = window.AK48_MAIN || null;
+
+    if (!main) {
+      console.error("[AK48 BACKUP] Main Engine not found.");
+      return false;
+    }
+
+    loadHistory();
+
+    active = true;
+
+    log("Backup Engine started.");
+
+    return true;
+  }
+
+  function stop() {
+    if (!active) return true;
+
+    saveHistory();
+
+    active = false;
+
+    log("Backup Engine stopped.");
+
+    return true;
+  }
+
+  const engine = {
+    id: ENGINE_ID,
+    name: "Backup Engine",
+    version: ENGINE_VERSION,
+    description: "Backup, restore and history management",
+
+    start,
+    stop,
+
+    api: {
+      createBackup,
+      getBackups,
+      getBackup,
+      restoreBackup,
+      deleteBackup,
+      exportBackup,
+      importBackup,
+      clearBackups,
+      getStatus
+    }
+  };
+
+  if (
+    window.AK48_MAIN &&
+    typeof window.AK48_MAIN.registerEngine === "function"
+  ) {
+    window.AK48_MAIN.registerEngine(engine);
+  } else {
+    console.error("[AK48 BACKUP] Main Engine API unavailable.");
+  }
+
+})();
