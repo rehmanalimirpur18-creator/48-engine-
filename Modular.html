@@ -1,0 +1,304 @@
+/* ==========================================
+   AK-RAPPER48 STUDIO
+   MODULE MANAGER ENGINE v1.0
+   Founder & CEO: Rehman Ali
+   AJK, Pakistan | Online Studio
+========================================== */
+
+(function () {
+  "use strict";
+
+  const ENGINE_ID = "module-manager";
+  const ENGINE_VERSION = "1.0.0";
+
+  let active = false;
+  let main = null;
+
+  const modules = new Map();
+  const moduleHistory = [];
+  const MAX_HISTORY = 100;
+
+  function log(message, type = "INFO") {
+    const output = `[AK48 MODULE MANAGER] ${message}`;
+
+    if (main && typeof main.log === "function") {
+      main.log(output, type);
+    } else {
+      console.log(output);
+    }
+  }
+
+  function record(action, id, details = "") {
+    moduleHistory.push({
+      action,
+      id,
+      details,
+      timestamp: Date.now()
+    });
+
+    if (moduleHistory.length > MAX_HISTORY) {
+      moduleHistory.shift();
+    }
+  }
+
+  function validate(module) {
+    if (!module || typeof module !== "object") {
+      return "Invalid module object";
+    }
+
+    if (
+      typeof module.id !== "string" ||
+      !module.id.trim()
+    ) {
+      return "Module ID is required";
+    }
+
+    if (
+      typeof module.name !== "string" ||
+      !module.name.trim()
+    ) {
+      return "Module name is required";
+    }
+
+    if (typeof module.start !== "function") {
+      return "Module start function is required";
+    }
+
+    if (typeof module.stop !== "function") {
+      return "Module stop function is required";
+    }
+
+    return null;
+  }
+
+  function register(module) {
+    if (!active) {
+      log("Manager is not active.", "WARNING");
+      return false;
+    }
+
+    const error = validate(module);
+
+    if (error) {
+      log(error, "ERROR");
+      return false;
+    }
+
+    if (modules.has(module.id)) {
+      log("Duplicate module: " + module.id, "WARNING");
+      return false;
+    }
+
+    modules.set(module.id, {
+      id: module.id,
+      name: module.name,
+      version: module.version || "1.0.0",
+      start: module.start,
+      stop: module.stop,
+      running: false,
+      registeredAt: Date.now()
+    });
+
+    record("REGISTER", module.id);
+
+    log("Module registered: " + module.id);
+
+    return true;
+  }
+
+  async function startModule(id) {
+    const module = modules.get(id);
+
+    if (!module) return false;
+    if (module.running) return true;
+
+    try {
+      const result = await module.start();
+
+      if (result === false) {
+        log("Module refused to start: " + id, "WARNING");
+        return false;
+      }
+
+      module.running = true;
+      record("START", id);
+
+      log("Module started: " + id);
+
+      return true;
+    } catch (error) {
+      log(
+        "Module start failed: " + id + " - " + error.message,
+        "ERROR"
+      );
+
+      return false;
+    }
+  }
+
+  async function stopModule(id) {
+    const module = modules.get(id);
+
+    if (!module) return false;
+    if (!module.running) return true;
+
+    try {
+      const result = await module.stop();
+
+      if (result === false) {
+        log("Module refused to stop: " + id, "WARNING");
+        return false;
+      }
+
+      module.running = false;
+      record("STOP", id);
+
+      log("Module stopped: " + id);
+
+      return true;
+    } catch (error) {
+      log(
+        "Module stop failed: " + id + " - " + error.message,
+        "ERROR"
+      );
+
+      return false;
+    }
+  }
+
+  async function startAll() {
+    const results = [];
+
+    for (const id of modules.keys()) {
+      results.push({
+        id,
+        success: await startModule(id)
+      });
+    }
+
+    return results;
+  }
+
+  async function stopAll() {
+    const results = [];
+
+    for (const id of modules.keys()) {
+      results.push({
+        id,
+        success: await stopModule(id)
+      });
+    }
+
+    return results;
+  }
+
+  async function detachModule(id) {
+    const module = modules.get(id);
+
+    if (!module) return false;
+
+    if (module.running) {
+      const stopped = await stopModule(id);
+
+      if (!stopped) return false;
+    }
+
+    modules.delete(id);
+    record("DETACH", id);
+
+    log("Module detached: " + id);
+
+    return true;
+  }
+
+  function getModules() {
+    return Array.from(modules.values()).map(module => ({
+      id: module.id,
+      name: module.name,
+      version: module.version,
+      running: module.running,
+      registeredAt: module.registeredAt
+    }));
+  }
+
+  function getHistory() {
+    return moduleHistory.map(item => ({ ...item }));
+  }
+
+  function getStatus() {
+    const all = Array.from(modules.values());
+
+    return {
+      id: ENGINE_ID,
+      version: ENGINE_VERSION,
+      active,
+      totalModules: all.length,
+      runningModules: all.filter(m => m.running).length,
+      stoppedModules: all.filter(m => !m.running).length
+    };
+  }
+
+  function start() {
+    if (active) return true;
+
+    main = window.AK48_MAIN || null;
+
+    if (!main) {
+      console.error(
+        "[AK48 MODULE MANAGER] Main Engine not found."
+      );
+      return false;
+    }
+
+    active = true;
+
+    log("Module Manager started.");
+
+    return true;
+  }
+
+  async function stop() {
+    if (!active) return true;
+
+    await stopAll();
+
+    active = false;
+
+    log("Module Manager stopped.");
+
+    return true;
+  }
+
+  const engine = {
+    id: ENGINE_ID,
+    name: "Module Manager",
+    version: ENGINE_VERSION,
+    description: "Manage registered modules",
+    start,
+    stop,
+
+    api: {
+      register,
+      startModule,
+      stopModule,
+      startAll,
+      stopAll,
+      detachModule,
+      getModules,
+      getHistory,
+      getStatus
+    }
+  };
+
+  if (
+    window.AK48_MAIN &&
+    typeof window.AK48_MAIN.registerEngine === "function"
+  ) {
+    window.AK48_MAIN.registerEngine(engine);
+  } else {
+    console.error(
+      "[AK48 MODULE MANAGER] Main Engine API unavailable."
+    );
+  }
+
+})();
