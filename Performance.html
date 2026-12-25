@@ -1,0 +1,214 @@
+/* ==========================================
+   AK-RAPPER48 STUDIO
+   PERFORMANCE ENGINE v1.0
+   Founder & CEO: Rehman Ali
+   AJK, Pakistan | Online Studio
+========================================== */
+
+(function () {
+  "use strict";
+
+  const ENGINE_ID = "performance";
+  const ENGINE_VERSION = "1.0.0";
+
+  let active = false;
+  let main = null;
+  let monitorTimer = null;
+  let lastSnapshot = null;
+  let monitorInterval = 5000;
+
+  const history = [];
+  const MAX_HISTORY = 100;
+
+  function log(message, type = "INFO") {
+    const text = `[AK48 PERFORMANCE] ${message}`;
+
+    if (main && typeof main.log === "function") {
+      main.log(text, type);
+    } else {
+      console.log(text);
+    }
+  }
+
+  // Collect available browser performance information
+  function collect() {
+    const now = performance.now();
+
+    const navigation =
+      performance.getEntriesByType("navigation")[0] || null;
+
+    const resources =
+      performance.getEntriesByType("resource");
+
+    const memory =
+      performance.memory || null;
+
+    const snapshot = {
+      timestamp: Date.now(),
+      uptimeMs: Math.round(now),
+      pageLoadMs: navigation
+        ? Math.round(navigation.loadEventEnd)
+        : null,
+      domReadyMs: navigation
+        ? Math.round(navigation.domContentLoadedEventEnd)
+        : null,
+      resourceCount: resources.length,
+      memory: memory ? {
+        usedMB: Number(
+          (memory.usedJSHeapSize / 1048576).toFixed(2)
+        ),
+        totalMB: Number(
+          (memory.totalJSHeapSize / 1048576).toFixed(2)
+        ),
+        limitMB: Number(
+          (memory.jsHeapSizeLimit / 1048576).toFixed(2)
+        )
+      } : null
+    };
+
+    lastSnapshot = snapshot;
+    history.push(snapshot);
+
+    if (history.length > MAX_HISTORY) {
+      history.shift();
+    }
+
+    return snapshot;
+  }
+
+  function startMonitoring() {
+    if (!active || monitorTimer) return;
+
+    collect();
+
+    monitorTimer = setInterval(() => {
+      try {
+        collect();
+      } catch (error) {
+        log("Monitoring error: " + error.message, "ERROR");
+      }
+    }, monitorInterval);
+
+    log("Performance monitoring started.");
+  }
+
+  function stopMonitoring() {
+    if (monitorTimer) {
+      clearInterval(monitorTimer);
+      monitorTimer = null;
+    }
+
+    log("Performance monitoring stopped.");
+  }
+
+  function setIntervalTime(milliseconds) {
+    const value = Number(milliseconds);
+
+    if (
+      !Number.isFinite(value) ||
+      value < 1000 ||
+      value > 60000
+    ) {
+      return false;
+    }
+
+    monitorInterval = value;
+
+    if (active) {
+      stopMonitoring();
+      startMonitoring();
+    }
+
+    return true;
+  }
+
+  function getLatest() {
+    return lastSnapshot || collect();
+  }
+
+  function getHistory() {
+    return history.map(item => ({ ...item }));
+  }
+
+  function getStatus() {
+    return {
+      id: ENGINE_ID,
+      version: ENGINE_VERSION,
+      active,
+      monitoring: Boolean(monitorTimer),
+      intervalMs: monitorInterval,
+      historyCount: history.length,
+      latest: lastSnapshot
+    };
+  }
+
+  function clearHistory() {
+    history.length = 0;
+    lastSnapshot = null;
+
+    log("Performance history cleared.");
+
+    return true;
+  }
+
+  function start() {
+    if (active) return true;
+
+    main = window.AK48_MAIN || null;
+
+    if (!main) {
+      console.error(
+        "[AK48 PERFORMANCE] Main Engine not found."
+      );
+      return false;
+    }
+
+    active = true;
+    startMonitoring();
+
+    log("Performance Engine started.");
+
+    return true;
+  }
+
+  function stop() {
+    if (!active) return true;
+
+    stopMonitoring();
+    active = false;
+
+    log("Performance Engine stopped.");
+
+    return true;
+  }
+
+  const engine = {
+    id: ENGINE_ID,
+    name: "Performance Engine",
+    version: ENGINE_VERSION,
+    description: "Browser performance monitoring",
+    start,
+    stop,
+
+    api: {
+      collect,
+      getLatest,
+      getHistory,
+      getStatus,
+      clearHistory,
+      setIntervalTime
+    }
+  };
+
+  if (
+    window.AK48_MAIN &&
+    typeof window.AK48_MAIN.registerEngine === "function"
+  ) {
+    window.AK48_MAIN.registerEngine(engine);
+  } else {
+    console.error(
+      "[AK48 PERFORMANCE] Main Engine API unavailable."
+    );
+  }
+
+})();
