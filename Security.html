@@ -1,0 +1,182 @@
+/* ==========================================
+   AK-RAPPER48 STUDIO
+   SECURITY ENGINE v1.0
+   Founder & CEO: Rehman Ali
+   AJK, Pakistan | Online Studio
+========================================== */
+
+(function () {
+  "use strict";
+
+  const ENGINE_ID = "security";
+  const ENGINE_VERSION = "1.0.0";
+
+  let active = false;
+  let main = null;
+  const verified = new Set();
+  const blocked = new Set();
+
+  function log(message, type = "INFO") {
+    const text = `[AK48 SECURITY] ${message}`;
+
+    if (main && typeof main.log === "function") {
+      main.log(text, type);
+    } else {
+      console.log(text);
+    }
+  }
+
+  function validateEngine(engine) {
+    if (!engine || typeof engine !== "object") {
+      return { valid: false, reason: "Invalid engine object" };
+    }
+
+    if (typeof engine.id !== "string" || !engine.id.trim()) {
+      return { valid: false, reason: "Missing engine ID" };
+    }
+
+    if (typeof engine.name !== "string" || !engine.name.trim()) {
+      return { valid: false, reason: "Missing engine name" };
+    }
+
+    if (typeof engine.start !== "function") {
+      return { valid: false, reason: "Missing start function" };
+    }
+
+    if (typeof engine.stop !== "function") {
+      return { valid: false, reason: "Missing stop function" };
+    }
+
+    return { valid: true, reason: "Validation passed" };
+  }
+
+  function checkDuplicate(id) {
+    if (verified.has(id)) {
+      return true;
+    }
+
+    if (
+      main &&
+      typeof main.getStatus === "function"
+    ) {
+      const status = main.getStatus();
+
+      if (Array.isArray(status)) {
+        return status.some(item => item.id === id);
+      }
+    }
+
+    return false;
+  }
+
+  function verify(engine) {
+    const result = validateEngine(engine);
+
+    if (!result.valid) {
+      log(result.reason, "ERROR");
+      return false;
+    }
+
+    if (blocked.has(engine.id)) {
+      log("Blocked engine rejected: " + engine.id, "WARNING");
+      return false;
+    }
+
+    if (checkDuplicate(engine.id)) {
+      log("Duplicate engine rejected: " + engine.id, "WARNING");
+      return false;
+    }
+
+    verified.add(engine.id);
+    log("Engine verified: " + engine.id);
+
+    return true;
+  }
+
+  function block(id) {
+    if (!id || typeof id !== "string") return false;
+
+    blocked.add(id);
+    verified.delete(id);
+
+    log("Engine blocked: " + id, "WARNING");
+    return true;
+  }
+
+  function unblock(id) {
+    if (!blocked.has(id)) return false;
+
+    blocked.delete(id);
+    log("Engine unblocked: " + id);
+
+    return true;
+  }
+
+  function getReport() {
+    return {
+      id: ENGINE_ID,
+      version: ENGINE_VERSION,
+      active,
+      verified: Array.from(verified),
+      blocked: Array.from(blocked),
+      totalVerified: verified.size,
+      totalBlocked: blocked.size
+    };
+  }
+
+  function start() {
+    if (active) return true;
+
+    main = window.AK48_MAIN || null;
+
+    if (!main) {
+      console.error("[AK48 SECURITY] Main Engine not found.");
+      return false;
+    }
+
+    active = true;
+    log("Security Engine started.");
+
+    return true;
+  }
+
+  function stop() {
+    if (!active) return true;
+
+    active = false;
+    verified.clear();
+
+    log("Security Engine stopped.");
+
+    return true;
+  }
+
+  const engine = {
+    id: ENGINE_ID,
+    name: "Security Engine",
+    version: ENGINE_VERSION,
+    description: "Engine validation and security checks",
+    start,
+    stop,
+
+    api: {
+      verify,
+      validateEngine,
+      block,
+      unblock,
+      getReport
+    }
+  };
+
+  if (
+    window.AK48_MAIN &&
+    typeof window.AK48_MAIN.registerEngine === "function"
+  ) {
+    window.AK48_MAIN.registerEngine(engine);
+  } else {
+    console.error(
+      "[AK48 SECURITY] Main Engine API unavailable."
+    );
+  }
+
+})();
